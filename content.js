@@ -37,6 +37,7 @@
   const LAYOUT_TRANSITION_OUT_DURATION_MS = 320;
   const LAYOUT_TRANSITION_IN_DURATION_MS = 440;
   const LAYOUT_STATE_SETTLE_TIMEOUT_MS = 8500;
+  const BACK_TO_TOP_THRESHOLD_PX = 480;
   // 评论行的转发/评论/点赞图标簇固定挂在该评论自己的头部一行（与昵称同一行，
   // 靠右对齐），鼠标悬停这条评论行的任意位置后短暂延迟才提亮为完全可交互，
   // 延迟只用于防止鼠标划过列表时图标到处闪烁，因此取一个几乎无感知的短值，
@@ -167,6 +168,7 @@
   let refreshTimer = null;
   let masonryFrame = 0;
   let loadMoreFrame = 0;
+  let backToTopFrame = 0;
   let loadMoreRetryTimer = 0;
   let loadMoreRetryAttempt = 0;
   let themeObserver = null;
@@ -413,6 +415,7 @@
     return {
       root,
       button: root.querySelector("[data-reader-button]"),
+      backToTopButton: root.querySelector("[data-reader-back-to-top]"),
       panel: root.querySelector("[data-reader-panel]"),
       readerToggle: root.querySelector("[data-reader-toggle]"),
       cardQuickActionsToggle: root.querySelector("[data-card-quick-actions-toggle]"),
@@ -483,6 +486,60 @@
         Boolean(densitySlider?.disabled)
       );
     }
+    updateBackToTopState();
+  }
+
+  function getPageScrollTop() {
+    return Math.max(
+      0,
+      Number(window.scrollY ?? window.pageYOffset ?? document.documentElement?.scrollTop ?? document.body?.scrollTop ?? 0) || 0
+    );
+  }
+
+  function shouldShowBackToTop() {
+    return Boolean(
+      isFeedRoute()
+      && settings.readerEnabled
+      && readerActive
+      && !drawerOpen
+      && !layoutTransitionInProgress
+      && !activeDetailStatusId
+      && !activeDetailImagePreviewController
+      && getPageScrollTop() >= BACK_TO_TOP_THRESHOLD_PX
+    );
+  }
+
+  function updateBackToTopState() {
+    const { backToTopButton } = getControls();
+    if (!backToTopButton) {
+      return;
+    }
+    const visible = shouldShowBackToTop();
+    backToTopButton.dataset.visible = String(visible);
+    backToTopButton.setAttribute("aria-hidden", String(!visible));
+    backToTopButton.tabIndex = visible ? 0 : -1;
+    if (!visible && document.activeElement === backToTopButton) {
+      backToTopButton.blur();
+    }
+  }
+
+  function scheduleBackToTopUpdate() {
+    if (backToTopFrame) {
+      return;
+    }
+    backToTopFrame = window.requestAnimationFrame(() => {
+      backToTopFrame = 0;
+      updateBackToTopState();
+    });
+  }
+
+  function scrollPageToTop() {
+    const reducedMotion = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+    window.scrollTo({
+      top: 0,
+      left: 0,
+      behavior: reducedMotion ? "auto" : "smooth"
+    });
   }
 
   function findScroller() {
@@ -615,6 +672,7 @@
     root.classList.toggle("weibo-grid-reader-active", enabled && readerActive);
     root.classList.toggle("weibo-grid-reader-side-panel-hidden", !settings.sidePanelVisible);
     updateFeedWidthVar();
+    updateBackToTopState();
   }
 
   function bridgeRequest(type, payload = {}) {
@@ -1618,6 +1676,22 @@
     return "";
   }
 
+  function getComparableStatusLinkHref(value) {
+    const safeHref = getSafeLinkHref(value);
+    if (!safeHref) {
+      return "";
+    }
+    try {
+      const url = new URL(safeHref);
+      if (url.protocol === "http:") {
+        url.protocol = "https:";
+      }
+      return url.href;
+    } catch {
+      return safeHref;
+    }
+  }
+
   function getStatusLinkMetadata(status) {
     const entries = [];
     const seen = new Set();
@@ -1670,6 +1744,8 @@
         return;
       }
 
+      const comparableShortHref = getComparableStatusLinkHref(shortHref);
+      const comparableHref = getComparableStatusLinkHref(href);
       const tokens = new Set([
         value.short_url,
         value.shortUrl,
@@ -1677,7 +1753,9 @@
         value.urlShort,
         propertyHref,
         shortHref,
+        comparableShortHref,
         href,
+        comparableHref,
         label
       ].map((item) => String(item || "").trim()).filter(Boolean));
       const key = `${href}\n${shortHref}\n${label}`;
@@ -1725,6 +1803,7 @@
     }
 
     const normalizedHref = getSafeLinkHref(href);
+    const comparableHref = getComparableStatusLinkHref(href);
     const normalizedLabel = String(label || "").trim();
     const normalizedTokens = new Set(
       tokens.map((token) => String(token || "").trim()).filter(Boolean)
@@ -1734,6 +1813,9 @@
     }
     if (normalizedHref) {
       normalizedTokens.add(normalizedHref);
+    }
+    if (comparableHref) {
+      normalizedTokens.add(comparableHref);
     }
     if (normalizedLabel) {
       normalizedTokens.add(normalizedLabel);
@@ -2681,6 +2763,45 @@
     return `https://s.weibo.com/weibo?q=${encodeURIComponent(normalizedTopic)}`;
   }
 
+  const PLAIN_TEXT_URL_SOURCE = "[hH][tT][tT][pP][sS]?:\\/\\/(?:[A-Za-z0-9\\-._~:/?!$&'()*+,;=%]|[#@](?=[A-Za-z0-9\\-._~:/?!$&'()*+,;=%]))+";
+  const PLAIN_TEXT_URL_PATTERN = new RegExp(PLAIN_TEXT_URL_SOURCE, "gi");
+
+  function trimTrailingUrlPunctuation(value) {
+    let url = String(value || "");
+    while (url.length > 0) {
+      const lastChar = url[url.length - 1];
+      if (/[.,!?:;'"`]/.test(lastChar)) {
+        url = url.slice(0, -1);
+        continue;
+      }
+      if (lastChar === ")" || lastChar === "]" || lastChar === "}") {
+        const openChar = lastChar === ")" ? "(" : lastChar === "]" ? "[" : "{";
+        let openCount = 0;
+        let closeCount = 0;
+        for (const char of url) {
+          if (char === openChar) {
+            openCount += 1;
+          } else if (char === lastChar) {
+            closeCount += 1;
+          }
+        }
+        if (closeCount > openCount) {
+          url = url.slice(0, -1);
+          continue;
+        }
+      }
+      break;
+    }
+    return url;
+  }
+
+  function stripPlainTextUrls(value) {
+    return String(value || "").replace(PLAIN_TEXT_URL_PATTERN, (match) => {
+      const url = trimTrailingUrlPunctuation(match);
+      return getSafeLinkHref(url) ? match.slice(url.length) : match;
+    });
+  }
+
   function appendPlainTextWithLinks(
     container,
     value,
@@ -2699,7 +2820,7 @@
     )].sort((first, second) => second.length - first.length);
     const escapedInlineLinkLabels = inlineLinkLabels.map((label) => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     const tokenPattern = new RegExp([
-      "https?:\\/\\/[^\\s<]+",
+      PLAIN_TEXT_URL_SOURCE,
       "#[^#\\r\\n]+?#",
       "@[^\\s@：:，,。.!！？!?、；;（）()[\\]{}\"'<>]+",
       "[\\[［][^\\[\\]［］\\r\\n]{1,24}[\\]］]",
@@ -2710,8 +2831,10 @@
     for (const match of source.matchAll(tokenPattern)) {
       const matchIndex = match.index || 0;
       container.append(source.slice(previousEnd, matchIndex));
-      const token = match[0];
-      const url = token.startsWith("http") ? getSafeLinkHref(token) : "";
+      const rawToken = match[0];
+      const isHttpToken = /^https?:\/\//i.test(rawToken);
+      const token = isHttpToken ? trimTrailingUrlPunctuation(rawToken) : rawToken;
+      const url = isHttpToken ? getSafeLinkHref(token) : "";
       const topicHref = token.startsWith("#") ? getTopicHref(token) : "";
       const linkMetadata = findStatusLinkMetadata(linkContext, {
         href: url,
@@ -2762,7 +2885,7 @@
     const appendNodes = (nodes, target, shouldLinkify = linkifyText) => {
       for (const node of nodes) {
         if (node.nodeType === Node.TEXT_NODE) {
-          const text = hideVideoLink ? node.textContent.replace(/https?:\/\/\S+/g, "") : node.textContent;
+          const text = hideVideoLink ? stripPlainTextUrls(node.textContent) : node.textContent;
           if (shouldLinkify) {
             appendPlainTextWithLinks(
               target,
@@ -2900,7 +3023,7 @@
       return text;
     }
 
-    return text.replace(/https?:\/\/\S+/g, "").trim() || "视频微博";
+    return stripPlainTextUrls(text).trim() || "视频微博";
   }
 
   function createPictureMedia(status) {
@@ -5475,6 +5598,7 @@
     activeDetailAnchor = null;
     activeDetailFocusTarget = null;
     activeDetailOpenedByPointer = false;
+    updateBackToTopState();
 
     if (restoreFocus && focusTarget instanceof HTMLElement) {
       window.requestAnimationFrame(() => {
@@ -5789,6 +5913,7 @@
     }, { passive: true });
     document.documentElement.append(overlay);
     document.documentElement.classList.add("weibo-grid-reader-detail-open");
+    updateBackToTopState();
     // Measure and place the dialog synchronously after mounting so the first
     // painted frame is already at the final position; the enter transition
     // then plays from there instead of revealing an unpositioned dialog.
@@ -6533,6 +6658,12 @@
     root.id = ROOT_ID;
     root.innerHTML = `
       <div class="weibo-grid-reader__backdrop" data-reader-backdrop aria-hidden="true"></div>
+      <button class="weibo-grid-reader__back-to-top" type="button" data-reader-back-to-top data-visible="false" aria-label="回到顶部" aria-hidden="true" tabindex="-1" title="回到顶部">
+        <svg class="weibo-grid-reader__back-to-top-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 19V5"></path>
+          <path d="M6.5 10.5 12 5l5.5 5.5"></path>
+        </svg>
+      </button>
       <button class="weibo-grid-reader__button" type="button" data-reader-button aria-label="打开 rebo 阅读器" aria-expanded="false">
         <img class="weibo-grid-reader__button-icon" data-reader-icon alt="">
       </button>
@@ -6603,6 +6734,10 @@
 
     root.querySelector("[data-reader-button]")?.addEventListener("click", () => {
       setDrawerOpen(!drawerOpen);
+    });
+
+    root.querySelector("[data-reader-back-to-top]")?.addEventListener("click", () => {
+      scrollPageToTop();
     });
 
     root.querySelector("[data-reader-close]")?.addEventListener("click", () => {
@@ -6816,7 +6951,10 @@
       refreshPage();
       repositionActiveDetail();
     }, { passive: true });
-    window.addEventListener("scroll", scheduleLoadMore, { passive: true });
+    window.addEventListener("scroll", () => {
+      scheduleLoadMore();
+      scheduleBackToTopUpdate();
+    }, { passive: true });
     window.addEventListener("popstate", () => {
       if (activeDetailStatusId) {
         closeDetail(false);

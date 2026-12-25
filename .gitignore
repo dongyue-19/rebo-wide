@@ -1,5 +1,10 @@
 .mimocode/
 node_modules/
+.DS_Store
+dist_edge/
+dist_edge.zip
+dist_upload/
+dist_upload.zip
 
 AUDIT_REPORT.md
 FIX_PROGRESS.md
