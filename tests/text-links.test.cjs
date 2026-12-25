@@ -126,3 +126,71 @@ test('stripPlainTextUrls preserves trailing Chinese punctuation and text for vid
     '看这个视频：。后面还有正文'
   );
 });
+
+test('repost does not append unrendered 网页链接 carried over from retweeted_status', () => {
+  const h = harness();
+  const repostContainer = createContainer();
+  const originalStatus = {
+    text_raw: '原博附带链接：http://t.cn/AXQDirbF',
+    url_struct: [
+      {
+        short_url: 'http://t.cn/AXQDirbF',
+        long_url: 'https://example.com/milk-article',
+        url_title: '网页链接'
+      }
+    ]
+  };
+  const repostStatus = {
+    text_raw: '说得很有道理',
+    url_struct: originalStatus.url_struct,
+    retweeted_status: originalStatus
+  };
+
+  const repostContext = h.createStatusLinkContext(repostStatus);
+  h.appendPlainTextWithLinks(repostContainer, repostStatus.text_raw, false, null, repostStatus, repostContext);
+  h.appendUnrenderedStatusLinks(repostContainer, repostContext);
+
+  assert.equal(repostContainer.childNodes.filter((node) => node?.tagName === 'A').length, 0);
+  assert.equal(repostContainer.textContent, '说得很有道理');
+
+  const originalContainer = createContainer();
+  const originalContext = h.createStatusLinkContext(originalStatus);
+  h.appendPlainTextWithLinks(originalContainer, originalStatus.text_raw, false, null, originalStatus, originalContext);
+  h.appendUnrenderedStatusLinks(originalContainer, originalContext);
+
+  const originalLinks = originalContainer.childNodes.filter((node) => node?.tagName === 'A');
+  assert.equal(originalLinks.length, 1);
+  assert.equal(originalLinks[0].href, 'https://example.com/milk-article');
+});
+
+test('repost still renders links explicitly written by the repost author', () => {
+  const h = harness();
+  const repostContainer = createContainer();
+  const repostStatus = {
+    text_raw: '补充一篇相关报道：http://t.cn/OwnLink1',
+    url_struct: [
+      {
+        short_url: 'http://t.cn/OwnLink1',
+        long_url: 'https://example.com/repost-own',
+        url_title: '网页链接'
+      },
+      {
+        short_url: 'http://t.cn/OrigLink2',
+        long_url: 'https://example.com/original-only',
+        url_title: '网页链接'
+      }
+    ],
+    retweeted_status: {
+      text_raw: '原博 http://t.cn/OrigLink2'
+    }
+  };
+
+  const repostContext = h.createStatusLinkContext(repostStatus);
+  h.appendPlainTextWithLinks(repostContainer, repostStatus.text_raw, false, null, repostStatus, repostContext);
+  h.appendUnrenderedStatusLinks(repostContainer, repostContext);
+
+  const links = repostContainer.childNodes.filter((node) => node?.tagName === 'A');
+  assert.equal(links.length, 1);
+  assert.equal(links[0].href, 'https://example.com/repost-own');
+  assert.equal(repostContainer.textContent, '补充一篇相关报道：网页链接');
+});

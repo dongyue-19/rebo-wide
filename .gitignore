@@ -5,6 +5,7 @@ dist_edge/
 dist_edge.zip
 dist_upload/
 dist_upload.zip
+store_packages/
 
 AUDIT_REPORT.md
 FIX_PROGRESS.md

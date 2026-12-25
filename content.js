@@ -1791,9 +1791,11 @@
   }
 
   function createStatusLinkContext(status) {
+    const isRepost = Boolean(status?.retweeted_status && typeof status.retweeted_status === "object");
     return {
       entries: getStatusLinkMetadata(status),
-      rendered: new Set()
+      rendered: new Set(),
+      allowUnrenderedFallback: !isRepost
     };
   }
 
@@ -1846,7 +1848,7 @@
   }
 
   function appendUnrenderedStatusLinks(container, context) {
-    if (!context?.entries?.length) {
+    if (!context?.entries?.length || context.allowUnrenderedFallback === false) {
       return;
     }
 
