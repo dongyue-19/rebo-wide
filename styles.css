@@ -2212,12 +2212,6 @@ html.weibo-grid-reader-image-preview-open {
   -webkit-line-clamp: 4;
 }
 
-.weibo-grid-reader__text--expanded,
-.weibo-grid-reader__repost-text--expanded {
-  display: block;
-  -webkit-line-clamp: unset;
-}
-
 .weibo-grid-reader__long-text-toggle {
   align-self: flex-start;
   background: transparent;
@@ -2273,6 +2267,42 @@ html.weibo-grid-reader-image-preview-open {
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+}
+
+.weibo-grid-reader__text.weibo-grid-reader__text--expanded,
+.weibo-grid-reader__repost-text.weibo-grid-reader__repost-text--expanded {
+  display: block;
+  overflow: visible;
+  white-space: pre-wrap;
+  -webkit-line-clamp: unset;
+}
+
+.weibo-grid-reader__smart-break {
+  display: none;
+}
+
+html:not(.rebo-flatten) :is(.weibo-grid-reader__detail-text, .weibo-grid-reader__text--expanded) .weibo-grid-reader__paragraph {
+  display: block;
+  min-height: 1lh;
+}
+
+html:not(.rebo-flatten) :is(.weibo-grid-reader__detail-text, .weibo-grid-reader__text--expanded) .weibo-grid-reader__paragraph + .weibo-grid-reader__paragraph {
+  margin-top: var(--rebo-gap, 12px);
+}
+
+html:not(.rebo-flatten) :is(.weibo-grid-reader__detail-text, .weibo-grid-reader__text--expanded) .weibo-grid-reader__break,
+html.rebo-smart :is(.weibo-grid-reader__detail-text, .weibo-grid-reader__text--expanded) .weibo-grid-reader__smart-break {
+  display: block;
+  height: var(--rebo-gap, 12px);
+  white-space: normal;
+}
+
+.weibo-grid-reader__break {
+  white-space: normal;
+}
+
+html:not(.rebo-flatten) :is(.weibo-grid-reader__detail-text, .weibo-grid-reader__text--expanded) .weibo-grid-reader__break + .weibo-grid-reader__break {
+  height: 1lh;
 }
 
 .weibo-grid-reader__image-wrap {

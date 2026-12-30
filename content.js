@@ -1224,9 +1224,9 @@
     return Boolean(status?.isLongText || status?.is_long_text || status?.longText || status?.long_text);
   }
 
-  function applyLongText(status, text) {
+  function applyLongText(status, { text, raw }) {
     status.text = text;
-    status.text_raw = plainText(text);
+    status.text_raw = raw || "";
     status.isLongText = false;
     status.is_long_text = false;
     status.__weiboGridLongTextLoaded = true;
@@ -1253,7 +1253,7 @@
     let request = pendingLongTextRequests.get(statusId);
     if (!request) {
       request = bridgeRequest("fetch-long-text", { statusId })
-        .then((result) => result.ok && result.payload?.text ? result.payload.text : "")
+        .then((result) => result.ok && result.payload?.text ? result.payload : null)
         .catch(() => "");
       pendingLongTextRequests.set(statusId, request);
     }
@@ -1266,6 +1266,9 @@
       return false;
     }
 
+    if (longTextCache.size >= 200) {
+      longTextCache.delete(longTextCache.keys().next().value);
+    }
     longTextCache.set(statusId, text);
     applyLongText(status, text);
     return true;
@@ -2883,6 +2886,9 @@
     const hideVideoLink = Boolean(getVideoMedia(status));
     const linkContext = createStatusLinkContext(status);
     template.innerHTML = source;
+    if (!comment && status.text_raw) {
+      restoreRawBreaks(template.content, status.text_raw);
+    }
 
     const appendNodes = (nodes, target, shouldLinkify = linkifyText) => {
       for (const node of nodes) {
@@ -2908,7 +2914,15 @@
         }
 
         if (node.tagName === "BR") {
-          target.append(document.createElement("br"));
+          target.append(comment ? document.createElement("br") : "\n");
+          continue;
+        }
+
+        if (!comment && node.tagName === "P") {
+          const paragraph = document.createElement("span");
+          paragraph.className = "weibo-grid-reader__paragraph";
+          appendNodes(node.childNodes, paragraph, shouldLinkify);
+          target.append(paragraph);
           continue;
         }
 
@@ -2955,16 +2969,75 @@
     }, true, true, comment, comment);
   }
 
-  function populateStatusText(container, status, preserveLayout = false) {
+  // Only import line breaks if both versions have exactly the same visible characters.
+  // The raw field may instead contain an excerpt or different URL labels.
+  function restoreRawBreaks(fragment, raw) {
+    if (!/[\r\n]/.test(raw) || fragment.querySelector("p, br") || /[\r\n]/.test(fragment.textContent)) {
+      return;
+    }
+    const compact = (text) => text.replace(/\s/g, "");
+    if (compact(raw) !== compact(fragment.textContent)) return;
+
+    const breaks = new Map();
+    let cursor = 0;
+    for (const part of raw.split(/((?:\r\n?|\n)+)/)) {
+      if (/^[\r\n]/.test(part)) {
+        breaks.set(cursor, (breaks.get(cursor) || "") + part.replace(/\r\n?/g, "\n"));
+      } else {
+        cursor += compact(part).length;
+      }
+    }
+    const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+    cursor = 0;
+    for (let node; (node = walker.nextNode());) {
+      node.data = node.data.replace(/\S/g, (char) => (breaks.get(cursor++) || "") + char);
+    }
+  }
+
+  function markReadingBreaks(container) {
+    const content = container.textContent;
+    const natural = container.querySelector(".weibo-grid-reader__paragraph") || /[\r\n]/.test(content);
+    if (!natural && content.length < 155) return;
+
+    // Only touch the newly built text, never links, emoji, comments or editors.
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    for (let node; (node = walker.nextNode());) {
+      if (!node.parentElement.closest("a")) nodes.push(node);
+    }
+    let length = 0;
+    for (const node of nodes) {
+      const pattern = natural ? /(\r\n?|\n)/g : /([。！？][”」』】]?)(?=[^。！？]|$)/g;
+      const parts = node.data.split(pattern);
+      const result = [];
+      for (let i = 0; i < parts.length; i += 2) {
+        result.push(parts[i]);
+        length += parts[i].length;
+        if (i + 1 === parts.length) break;
+        if (!natural) {
+          result.push(parts[i + 1]);
+          if (length < 82 || (!parts[i + 2] && i + 3 === parts.length)) continue;
+          length = 0;
+        }
+        const gap = document.createElement("span");
+        gap.className = natural ? "weibo-grid-reader__break" : "weibo-grid-reader__smart-break";
+        if (natural) gap.textContent = "\n";
+        result.push(gap);
+      }
+      if (result.length > 1) node.replaceWith(...result);
+    }
+  }
+
+  function populateStatusText(container, status) {
     container.replaceChildren();
-    const displayText = getDisplayText(status);
-    if ((preserveLayout && status.text) || hasRichStatusText(status)) {
+    if (hasRichStatusText(status) || /<(?:br|p|span|div)\b/i.test(status.text || "")) {
       appendRichStatusText(container, status, true);
     } else {
       const linkContext = createStatusLinkContext(status);
-      appendPlainTextWithLinks(container, displayText || "转发微博", false, null, status, linkContext);
+      appendPlainTextWithLinks(container, getDisplayText(status) || "转发微博", false, null, status, linkContext);
       appendUnrenderedStatusLinks(container, linkContext);
     }
+    markReadingBreaks(container);
   }
 
   function createTextBlock(className, status) {
@@ -2994,6 +3067,8 @@
       event.preventDefault();
       event.stopPropagation();
       if (status.__weiboGridLongTextLoaded) {
+        // Opening the detail first may have populated the shared status cache.
+        if (!expanded) populateStatusText(text, status);
         expanded = !expanded;
         updateState();
         scheduleMasonryLayout();
@@ -3020,7 +3095,10 @@
   }
 
   function getDisplayText(status) {
-    const text = status.text_raw || plainText(status.text);
+    const source = String(status.text || "");
+    const text = source && (!status.text_raw || /[\r\n]/.test(source))
+      ? source.replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => plainText(entity))
+      : status.text_raw;
     if (!getVideoMedia(status)) {
       return text;
     }
@@ -3785,7 +3863,7 @@
   function createDetailText(status, className = "weibo-grid-reader__detail-text") {
     const text = document.createElement("div");
     text.className = className;
-    populateStatusText(text, status, true);
+    populateStatusText(text, status);
     return text;
   }
 
@@ -4086,7 +4164,7 @@
 
     const text = post.querySelector(".weibo-grid-reader__detail-text");
     if (text) {
-      populateStatusText(text, status, true);
+      populateStatusText(text, status);
       repositionActiveDetail();
     }
   }

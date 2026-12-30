@@ -999,7 +999,10 @@
       if (!text) {
         return { ok: false, reason: "长文响应中没有正文。" };
       }
-      return { ok: true, payload: { text: String(text) } };
+      return { ok: true, payload: {
+        text: String(text),
+        raw: typeof data.text_raw === "string" ? data.text_raw : ""
+      } };
     } catch (error) {
       return {
         ok: false,
