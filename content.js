@@ -5322,7 +5322,7 @@
           { status, comments, detailInteractions, state });
         if (!replacement) return;
         const focused = document.activeElement;
-        const scrollContainer = comments.closest(".weibo-grid-reader__detail-side-content");
+        const scrollContainer = state.scrollContainer;
         const scrollTop = scrollContainer?.scrollTop;
         const reconcile = (nextRow) => {
           const content = nextRow.querySelector(":scope > .weibo-grid-reader__comment-content");
@@ -5562,6 +5562,12 @@
       ? result.payload.comments
       : [];
     state.currentUserId = String(result.payload?.currentUserId || "");
+    // A successful post refreshes page one. Keep the already loaded tail and its
+    // cursor so a reply deep in the list cannot collapse the scroll range.
+    const refresh = !append && state.comments.length && state.scrollContainer;
+    const savedTop = refresh ? state.scrollContainer.scrollTop : 0;
+    const retained = refresh && state.paged ? state.comments.slice(state.firstPageLength) : [];
+    const retainedCursor = state.maxId;
     const previousMaxId = append ? state.maxId : "";
     if (!append) {
       state.comments = [];
@@ -5583,6 +5589,23 @@
       addedCount += 1;
     }
 
+    if (!append) {
+      state.firstPageLength = state.comments.length;
+    } else {
+      state.paged = true;
+    }
+    if (retained.length) {
+      state.maxId = retainedCursor;
+      for (const comment of retained) {
+        const id = getCommentId(comment);
+        if (!id || state.commentIds.has(id)) continue;
+        state.commentIds.add(id);
+        state.comments.push(comment);
+      }
+      renderDetailComments(status, comments, detailInteractions, state);
+      state.scrollContainer.scrollTop = savedTop;
+      return;
+    }
     const nextMaxId = String(result.payload?.maxId || "");
     const cursorAdvanced = Boolean(nextMaxId && nextMaxId !== "0" && nextMaxId !== previousMaxId);
     state.maxId = nextMaxId;
@@ -5601,6 +5624,7 @@
     state.error = "";
     state.retryAppend = false;
     renderDetailComments(status, comments, detailInteractions, state, append);
+    if (refresh) state.scrollContainer.scrollTop = savedTop;
   }
 
   let cancelPendingDetailExit = null;
@@ -5914,6 +5938,7 @@
     const sideContent = document.createElement("div");
     sideContent.className = "weibo-grid-reader__detail-side-content";
     sideContent.append(...commentContexts.map((context) => context.panel));
+    let scrollContainer = null;
     const commentScrollPositions = new Map();
     let activeCommentContextKey = "current";
     let selectCommentContext = () => {};
@@ -5941,7 +5966,7 @@
 
       const activeContext = commentContextsByKey.get(activeCommentContextKey);
       if (activeContext) {
-        commentScrollPositions.set(activeContext.key, sideContent.scrollTop);
+        commentScrollPositions.set(activeContext.key, scrollContainer.scrollTop);
       }
       activeCommentContextKey = nextContext.key;
       commentContexts.forEach((context) => {
@@ -5950,7 +5975,8 @@
       contextSwitcher?.setSelected(nextContext.key, focus);
       initializeCommentContext(nextContext);
       window.requestAnimationFrame(() => {
-        sideContent.scrollTop = commentScrollPositions.get(nextContext.key) || 0;
+        if (!dialog.isConnected || activeCommentContextKey !== key) return;
+        scrollContainer.scrollTop = commentScrollPositions.get(nextContext.key) ?? scrollContainer.scrollTop;
         repositionActiveDetail();
       });
     };
@@ -5962,6 +5988,9 @@
 
     const reading = document.createElement("div");
     reading.className = "weibo-grid-reader__detail-reading";
+    reading.tabIndex = 0;
+    reading.setAttribute("role", "region");
+    reading.setAttribute("aria-label", "微博正文与评论");
     reading.append(main, side);
     dialog.append(reading);
     overlay.setAttribute("aria-label", "微博详情");
@@ -6018,23 +6047,29 @@
         first.focus();
       }
     });
-    commentContexts.forEach((context) => {
-      const { state } = context;
-      if (typeof IntersectionObserver !== "function") {
-        return;
+    dialog.setUnifiedScroll = (unified) => {
+      const next = unified ? reading : sideContent;
+      if (next === scrollContainer) return;
+      const top = scrollContainer?.scrollTop || 0;
+      scrollContainer = next;
+      reading.classList.toggle("weibo-grid-reader__detail-reading--split", !unified);
+      reading.tabIndex = unified ? 0 : -1;
+      commentScrollPositions.clear();
+      if (top) scrollContainer.scrollTop = top;
+      for (const context of commentContexts) {
+        const { state } = context;
+        state.scrollContainer = scrollContainer;
+        state.loadMoreObserver?.disconnect();
+        state.loadMoreObserver = new IntersectionObserver((entries) => {
+          if (dialog.isConnected && !context.panel.hidden && entries.some((entry) => entry.isIntersecting)
+              && state.hasMore && !state.error) {
+            void loadDetailComments(context.status, context.comments, context.detailInteractions, true);
+          }
+        }, { root: scrollContainer, rootMargin: "180px 0px" });
+        state.loadMoreObserver.observe(state.loadMoreSentinel);
       }
-      state.loadMoreObserver = new IntersectionObserver((entries) => {
-        if (
-          !context.panel.hidden
-          && entries.some((entry) => entry.isIntersecting)
-          && state.hasMore
-          && !state.error
-        ) {
-          void loadDetailComments(context.status, context.comments, context.detailInteractions, true);
-        }
-      }, { root: sideContent, rootMargin: "180px 0px" });
-      state.loadMoreObserver.observe(state.loadMoreSentinel);
-    });
+    };
+    dialog.setUnifiedScroll(true);
     window.requestAnimationFrame(() => {
       if (!dialog.isConnected || detailSessionId !== activeDetailSessionId) return;
       window.scrollTo(scrollPosition.left, scrollPosition.top);
