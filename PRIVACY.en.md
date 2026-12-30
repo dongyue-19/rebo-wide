@@ -1,10 +1,10 @@
-# rebo Privacy Policy
+# rebo Wide Privacy Policy
 
 > 语言 / Language: [中文](PRIVACY.md) · **English**
 
-Effective date: August 4, 2026
+Effective date: December 30, 2026
 
-rebo (the "extension") improves the reading experience of the weibo web app on wide-screen devices by re-laying the feed into a multi-column layout, and — only when the user acts explicitly — showing weibo detail views, comments, and media, and performing like, comment, and repost actions.
+rebo Wide (the "extension") improves the reading experience of the weibo web app on wide-screen devices by re-laying the feed into a multi-column layout, and — only when the user acts explicitly — showing weibo detail views, comments, and media, and performing like, comment, and repost actions.
 
 The extension is maintained by an independent developer and is not affiliated with or endorsed by weibo. This policy explains how the extension handles user data.
 
@@ -15,7 +15,7 @@ The extension is maintained by an independent developer and is not affiliated wi
 The extension uses `chrome.storage.local` to store the following settings:
 
 - whether the multi-column reading mode is enabled;
-- the number of columns the user has chosen.
+- column count, card actions, sidebar visibility, dialog size, media ratio, typography, scrolling, line breaks, optional smart paragraphs and image fitting.
 
 These settings are stored only in the user's browser and are never sent to the developer's servers.
 
@@ -78,7 +78,7 @@ The extension does not use any third-party analytics, advertising, crash-reporti
 
 The extension requests the following permissions:
 
-- `storage`: to store, in the browser locally, whether the multi-column mode is enabled and the column-count setting;
+- `storage`: to store, in the browser locally, layout and reading preferences;
 - `https://weibo.com/*`, `https://www.weibo.com/*`: to read and re-layout page content on weibo pages, call weibo's same-origin endpoints, and respond to user actions.
 
 The extension does not request permissions for browsing history, downloads, notifications, the clipboard, identity, camera, microphone, or the Chrome Cookies API.
@@ -105,6 +105,6 @@ If the way the extension handles data changes materially, this policy will be up
 
 ## 10. Contact
 
-If you have questions about this privacy policy or how the extension handles data, please contact the maintainer through the project's GitHub Issues:
+If you have questions about this privacy policy or how the extension handles data, visit the personal fork on GitHub.
 
-https://github.com/lemonsstyle/rebo/issues
+https://github.com/dongyue-19/rebo-wide

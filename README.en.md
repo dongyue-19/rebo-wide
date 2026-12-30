@@ -1,4 +1,6 @@
-# rebo: turn weibo into a more readable, redbook-style feed
+# rebo Wide
+
+Personal MIT-licensed fork of [rebo](https://github.com/lemonsstyle/rebo) by lemonsstyle. This independent release adds a centered media viewer, a shared scrolling area for posts and comments, paragraph preservation and ten reading preferences. See the [Chinese guide](README.md) for screenshots, settings and test coverage.
 
 > 语言 / Language: [中文](README.md) · **English**
 
@@ -24,7 +26,7 @@ rebo is a local Chrome / Edge extension. It does not take weibo over for you —
 
 ## Install
 
-1. Download the latest [release archive](https://github.com/lemonsstyle/rebo/releases/) from this repository and unzip it into a folder.
+1. Disable rebo and any separate Wide overlay. Download the latest [release archive](https://github.com/dongyue-19/rebo-wide/releases/) from this repository and unzip it into a folder.
 2. In Chrome, open `chrome://extensions` in the address bar (in Edge, open `edge://extensions`).
 3. Turn on "Developer mode" in the top-right corner (in Edge, "Developer mode" on the left).
 4. Choose "Load unpacked" (in Edge, "Load unpacked"), then select the folder.
