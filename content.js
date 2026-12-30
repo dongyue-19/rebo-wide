@@ -4049,7 +4049,7 @@
     return header;
   }
 
-  function createDetailPost(status, isRepost = false, media = undefined) {
+  function createDetailPost(status, isRepost = false) {
     const post = document.createElement("article");
     post.className = isRepost
       ? "weibo-grid-reader__detail-repost"
@@ -4071,11 +4071,6 @@
     }
 
     post.append(createDetailText(status));
-    const postMedia = media === undefined ? createStatusMedia(status) : media;
-    if (postMedia) {
-      post.append(postMedia);
-    }
-
     return post;
   }
 
@@ -5636,30 +5631,8 @@
     }
   }
 
-  function positionDetailDialog(dialog) {
-    const margin = 14;
-    const anchorRect = activeDetailAnchor?.getBoundingClientRect();
-    const anchorCenter = anchorRect ? anchorRect.left + anchorRect.width / 2 : window.innerWidth / 2;
-    let preferredLeft = anchorCenter - dialog.offsetWidth / 2;
-    if (anchorRect && anchorCenter < window.innerWidth / 3) {
-      preferredLeft = anchorRect.left;
-    } else if (anchorRect && anchorCenter > (window.innerWidth * 2) / 3) {
-      preferredLeft = anchorRect.right - dialog.offsetWidth;
-    }
-    const preferredTop = anchorRect
-      ? anchorRect.top + anchorRect.height / 2 - dialog.offsetHeight / 2
-      : (window.innerHeight - dialog.offsetHeight) / 2;
-    const left = Math.min(Math.max(margin, preferredLeft), window.innerWidth - dialog.offsetWidth - margin);
-    const top = Math.min(Math.max(margin, preferredTop), window.innerHeight - dialog.offsetHeight - margin);
-
-    dialog.style.left = `${Math.max(margin, left)}px`;
-    dialog.style.top = `${Math.max(margin, top)}px`;
-  }
-
   function repositionActiveDetail() {
-    const dialog = getDetailOverlay()?.querySelector(".weibo-grid-reader__detail-dialog");
-    if (dialog) {
-      positionDetailDialog(dialog);
+    if (getDetailOverlay()) {
       repositionOpenCommentEmojiPickers();
     }
   }
@@ -5818,24 +5791,31 @@
     const dialog = document.createElement("div");
     dialog.className = "weibo-grid-reader__detail-dialog";
     dialog.tabIndex = -1;
-    dialog.dataset.weiboGridDensityColumns = String(settings.columnCount);
-    const detailMedia = createDetailMedia(hasRepost ? repostStatus : status);
+    const detailMedia = createDetailMedia(repostStatus || status);
     const main = document.createElement("main");
     main.className = "weibo-grid-reader__detail-main";
-    if ((detailMedia.isImage || detailMedia.isHero) && !hasRepost) {
-      main.classList.add("weibo-grid-reader__detail-main--image-focus");
-      dialog.classList.add("weibo-grid-reader__detail-dialog--image-focus");
-    }
-    const primaryPost = createDetailPost(status, false, hasRepost ? null : detailMedia.media);
+    const primaryPost = createDetailPost(status);
     main.append(primaryPost);
 
-    let repostPost = null;
-    if (hasRepost) {
-      repostPost = createDetailPost(repostStatus, true, detailMedia.media);
+    const repostPost = repostStatus ? createDetailPost(repostStatus, true) : null;
+    if (repostPost) {
       main.append(repostPost);
     }
-    if (detailMedia.rail) {
-      (repostPost || primaryPost).append(detailMedia.rail);
+    if (detailMedia.media) {
+      const compact = detailMedia.media.classList.contains("weibo-grid-reader__article-media")
+        && !detailMedia.isHero;
+      if (compact) {
+        (repostPost || primaryPost).append(detailMedia.media);
+      } else {
+        const stage = document.createElement("div");
+        stage.className = "weibo-grid-reader__detail-stage";
+        stage.append(detailMedia.media);
+        if (detailMedia.rail) {
+          stage.append(detailMedia.rail);
+        }
+        dialog.classList.add("weibo-grid-reader__detail-dialog--media");
+        dialog.append(stage);
+      }
     }
 
     const commentContexts = [
@@ -5902,7 +5882,10 @@
     }
     side.append(sideContent);
 
-    dialog.append(main, side);
+    const reading = document.createElement("div");
+    reading.className = "weibo-grid-reader__detail-reading";
+    reading.append(main, side);
+    dialog.append(reading);
     overlay.setAttribute("aria-label", "微博详情");
     overlay.append(dialog);
     overlay.addEventListener("click", (event) => {
@@ -5916,10 +5899,6 @@
     document.documentElement.append(overlay);
     document.documentElement.classList.add("weibo-grid-reader-detail-open");
     updateBackToTopState();
-    // Measure and place the dialog synchronously after mounting so the first
-    // painted frame is already at the final position; the enter transition
-    // then plays from there instead of revealing an unpositioned dialog.
-    positionDetailDialog(dialog);
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       overlay.classList.add("weibo-grid-reader__detail-overlay--enter");
       // Drop the class once the dialog lands so the filled transform does not
@@ -5981,7 +5960,6 @@
     window.requestAnimationFrame(() => {
       if (!dialog.isConnected || detailSessionId !== activeDetailSessionId) return;
       window.scrollTo(scrollPosition.left, scrollPosition.top);
-      positionDetailDialog(dialog);
       dialog.focus({ preventScroll: true });
       window.requestAnimationFrame(() => {
         if (!dialog.isConnected || detailSessionId !== activeDetailSessionId) return;
