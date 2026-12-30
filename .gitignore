@@ -12,3 +12,13 @@ FIX_PROGRESS.md
 apple-design-ethos.md
 tests/browser-smoke.cjs
 tests/timeline-regressions.test.cjs
+
+# Local browser runs and release archives
+test-results/
+playwright-report/
+dist/
+_metadata/
+*.crx
+*.pem
+.env*
+*.log

@@ -125,3 +125,27 @@ test('request rejection clears loading and leaves a retryable error state', asyn
   assert.deepEqual(busyStates, ['true', 'false']);
   assert.deepEqual(calls, [undefined]);
 });
+
+test('post refresh keeps paged rows, next cursor and unified scroll offset', async () => {
+  const comments = { dataset: {}, isConnected: true, setAttribute() {} };
+  const state = {
+    comments: [{ id: 'first' }, { id: 'tail' }], commentIds: new Set(['first', 'tail']),
+    requestVersion: 0, detailSessionId: 1, maxId: 'page3', hasMore: true,
+    scrollContainer: { scrollTop: 1420 }, loadMoreSentinel: {}, totalNumber: 5
+  };
+  const context = vm.createContext({
+    detailCommentStates: { get: () => state }, activeDetailSessionId: 1,
+    getStatusId: () => 'status', getCommentId: c => c.id, hasValidExtensionContext: () => true,
+    bridgeRequest: async () => ({ ok: true, payload: {
+      comments: [{ id: 'new' }, { id: 'first' }], maxId: 'page2', totalNumber: 6
+    } }),
+    renderDetailComments: () => { state.scrollContainer.scrollTop = 0; }
+  });
+  vm.runInContext(source.slice(source.indexOf('  async function loadDetailComments('),
+    source.indexOf('  function closeDetail(')), context);
+  await context.loadDetailComments({}, comments, {}, false, true);
+  assert.deepEqual(Array.from(state.comments, row => row.id), ['new', 'first', 'tail']);
+  assert.equal(state.maxId, 'page3');
+  assert.equal(state.scrollContainer.scrollTop, 1420);
+  assert.equal(state.totalNumber, 6);
+});
