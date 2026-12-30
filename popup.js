@@ -158,6 +158,9 @@
         throw new Error(response?.reason || "无法读取当前页面状态。");
       }
       renderState(response.settings);
+      const readingPanel = document.querySelector("[data-rebo-reading]");
+      await ReboReading.mount(readingPanel);
+      readingPanel.hidden = false;
     } catch {
       setStatus("无法连接当前微博页面，请刷新页面后重试。", "error", {
         label: "刷新页面",

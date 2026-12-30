@@ -170,7 +170,10 @@ html.weibo-grid-reader-image-preview-open .weibo-grid-reader__back-to-top {
   box-sizing: border-box;
   height: auto;
   max-width: calc(100vw - 96px);
-  overflow: hidden;
+  max-height: calc(100vh - 44px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   padding: 16px;
   position: fixed;
   bottom: 22px;
@@ -180,7 +183,7 @@ html.weibo-grid-reader-image-preview-open .weibo-grid-reader__back-to-top {
   transform: translateX(-120%);
   transition: transform var(--weibo-duration-medium) var(--weibo-motion-ease);
   visibility: hidden;
-  width: 280px;
+  width: 340px;
   z-index: 1;
 }
 
@@ -842,6 +845,10 @@ html.weibo-grid-reader-image-preview-open {
   height: 100%;
   object-fit: contain;
   width: 100%;
+}
+
+html.rebo-natural-size .weibo-grid-reader__detail-full-image {
+  object-fit: scale-down;
 }
 
 .weibo-grid-reader__detail-thumbnail-rail {
@@ -3291,8 +3298,13 @@ html.weibo-grid-reader-theme-dark .weibo-grid-reader__load-status[data-state="er
 
 .weibo-grid-reader__detail-text {
   color: #1d1d1f;
-  font-size: 15px;
-  line-height: 1.72;
+}
+
+.weibo-grid-reader__detail-text,
+.weibo-grid-reader__text.weibo-grid-reader__text--expanded,
+.weibo-grid-reader__repost-text.weibo-grid-reader__repost-text--expanded {
+  font-size: var(--rebo-font, 16px);
+  line-height: var(--rebo-line, 1.7);
 }
 
 .weibo-grid-reader__detail-side,

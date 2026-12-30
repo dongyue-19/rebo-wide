@@ -31,8 +31,8 @@
     },
     {
       "matches": ["https://weibo.com/*", "https://www.weibo.com/*"],
-      "js": ["content.js"],
-      "css": ["styles.css"],
+      "js": ["reading-settings.js", "content.js"],
+      "css": ["styles.css", "reading-settings.css"],
       "run_at": "document_idle"
     }
   ],

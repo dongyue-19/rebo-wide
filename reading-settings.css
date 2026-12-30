@@ -1,0 +1,57 @@
+[data-rebo-reading] {
+  margin-top: 12px;
+}
+
+[data-rebo-reading] .rebo-reading-heading {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0 6px;
+  font-size: 14px;
+}
+
+[data-rebo-reading] [data-reading-reset] {
+  background: transparent;
+  color: var(--weibo-color-accent-strong);
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 0;
+}
+
+[data-rebo-reading] .rebo-range {
+  display: grid;
+  grid-template-columns: auto minmax(40px, 1fr) 52px 15px;
+  gap: 6px;
+  font-size: 12px;
+  cursor: default;
+}
+
+[data-rebo-reading] input[type="range"] {
+  accent-color: var(--weibo-color-accent);
+  cursor: pointer;
+  margin: 0;
+  width: 100%;
+}
+
+[data-rebo-reading] input[type="number"] {
+  background: rgb(255 255 255 / 65%);
+  border: 1px solid rgb(180 115 50 / 32%);
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+  padding: 4px 2px;
+  text-align: center;
+  width: 100%;
+}
+
+:is(html.weibo-grid-reader-theme-dark, body[data-theme="dark"]) [data-rebo-reading] input[type="number"] {
+  background: #211f1e;
+  color-scheme: dark;
+}
+
+:is(html.weibo-grid-reader-theme-dark, body[data-theme="dark"]) [data-rebo-reading] [data-reading-reset] {
+  color: #ffa557;
+}

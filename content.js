@@ -142,6 +142,7 @@
   const DISCOVERED_COMMENT_EMOJIS = new Map();
 
   let settings = { ...DEFAULT_SETTINGS };
+  let readingSettings = ReboReading.defaults;
   let drawerOpen = false;
   let layoutTransitionInProgress = false;
   let bridgeReady = false;
@@ -6069,7 +6070,7 @@
         state.loadMoreObserver.observe(state.loadMoreSentinel);
       }
     };
-    dialog.setUnifiedScroll(true);
+    dialog.setUnifiedScroll(readingSettings.unified);
     window.requestAnimationFrame(() => {
       if (!dialog.isConnected || detailSessionId !== activeDetailSessionId) return;
       window.scrollTo(scrollPosition.left, scrollPosition.top);
@@ -6742,6 +6743,22 @@
     });
   }
 
+  function applyReadingSettings(next) {
+    const root = document.documentElement;
+    readingSettings = { ...next };
+    root.style.setProperty("--rebo-width", next.width + "vw");
+    root.style.setProperty("--rebo-height", next.height + "vh");
+    root.style.setProperty("--rebo-media", next.media + "%");
+    root.style.setProperty("--rebo-font", next.font + "px");
+    root.style.setProperty("--rebo-line", String(next.line));
+    root.style.setProperty("--rebo-gap", next.gap + "px");
+    root.classList.toggle("rebo-smart", next.smart);
+    root.classList.toggle("rebo-flatten", !next.preserve);
+    root.classList.toggle("rebo-natural-size", !next.enlarge);
+    getDetailOverlay()?.querySelector(".weibo-grid-reader__detail-dialog")?.setUnifiedScroll(next.unified);
+    scheduleMasonryLayout();
+  }
+
   function createControls() {
     if (getExtensionRoot()) {
       return;
@@ -6757,13 +6774,13 @@
           <path d="M6.5 10.5 12 5l5.5 5.5"></path>
         </svg>
       </button>
-      <button class="weibo-grid-reader__button" type="button" data-reader-button aria-label="打开 rebo 阅读器" aria-expanded="false">
+      <button class="weibo-grid-reader__button" type="button" data-reader-button aria-label="打开 rebo Wide 阅读器" aria-expanded="false">
         <img class="weibo-grid-reader__button-icon" data-reader-icon alt="">
       </button>
       <aside class="weibo-grid-reader__drawer" data-reader-panel aria-hidden="true" aria-label="微博阅读器设置">
         <header class="weibo-grid-reader__header">
           <div>
-            <h2><span class="weibo-grid-reader__title-brand">rebo</span></h2>
+            <h2><span class="weibo-grid-reader__title-brand">rebo Wide</span></h2>
           </div>
           <button class="weibo-grid-reader__close" type="button" data-reader-close aria-label="关闭抽屉">×</button>
         </header>
@@ -6811,6 +6828,7 @@
             </span>
           </label>
         </div>
+        <section class="weibo-grid-reader__settings" data-rebo-reading aria-label="阅读增强"></section>
       </aside>
     `;
 
@@ -6847,7 +6865,7 @@
 
     root.querySelector("[data-reader-panel]")?.addEventListener("click", (event) => {
       if (event.target instanceof Element
-        && event.target.closest("button, input, label, a, select, textarea")) {
+        && event.target.closest("button, input, label, a, select, textarea, [data-rebo-reading]")) {
         return;
       }
       setDrawerOpen(false);
@@ -7138,7 +7156,10 @@
     createControls();
     observeTheme();
     observePage();
-    await loadSettings();
+    await Promise.all([
+      loadSettings(),
+      ReboReading.mount(getExtensionRoot().querySelector("[data-rebo-reading]"), applyReadingSettings, "weibo-grid-reader__")
+    ]);
     await injectBridge();
     refreshPage();
   }

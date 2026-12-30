@@ -3,13 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>rebo 设置</title>
+    <title>rebo Wide 设置</title>
     <link rel="stylesheet" href="popup.css">
+    <link rel="stylesheet" href="reading-settings.css">
   </head>
   <body>
     <main class="panel" aria-labelledby="title">
       <header class="header">
-        <h1 id="title">rebo</h1>
+        <h1 id="title">rebo Wide</h1>
       </header>
 
       <p class="status" data-status role="status" aria-live="polite">正在连接当前页面…</p>
@@ -62,7 +63,9 @@
           </span>
         </label>
       </section>
+      <section class="settings" data-rebo-reading aria-label="阅读增强" hidden></section>
     </main>
+    <script src="reading-settings.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>
