@@ -70,6 +70,10 @@ body {
   padding: 7px 12px;
 }
 
+.status-action[hidden] {
+  display: none;
+}
+
 .status-action:hover {
   background: #fff7ed;
 }

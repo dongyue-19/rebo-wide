@@ -2894,6 +2894,9 @@
     const appendNodes = (nodes, target, shouldLinkify = linkifyText) => {
       for (const node of nodes) {
         if (node.nodeType === Node.TEXT_NODE) {
+          // Formatting whitespace between HTML paragraphs is not another paragraph.
+          if (!comment && !node.textContent.trim() && node.previousSibling?.matches?.("p, div")
+              && node.nextSibling?.matches?.("p, div")) continue;
           const text = hideVideoLink ? stripPlainTextUrls(node.textContent) : node.textContent;
           if (shouldLinkify) {
             appendPlainTextWithLinks(
@@ -2919,7 +2922,7 @@
           continue;
         }
 
-        if (!comment && node.tagName === "P") {
+        if (!comment && (node.tagName === "P" || node.tagName === "DIV")) {
           const paragraph = document.createElement("span");
           paragraph.className = "weibo-grid-reader__paragraph";
           appendNodes(node.childNodes, paragraph, shouldLinkify);
@@ -2973,7 +2976,7 @@
   // Only import line breaks if both versions have exactly the same visible characters.
   // The raw field may instead contain an excerpt or different URL labels.
   function restoreRawBreaks(fragment, raw) {
-    if (!/[\r\n]/.test(raw) || fragment.querySelector("p, br") || /[\r\n]/.test(fragment.textContent)) {
+    if (!/[\r\n]/.test(raw) || fragment.querySelector("p, br, div") || /[\r\n]/.test(fragment.textContent)) {
       return;
     }
     const compact = (text) => text.replace(/\s/g, "");
@@ -3057,6 +3060,7 @@
     toggle.type = "button";
     toggle.className = "weibo-grid-reader__long-text-toggle";
     let expanded = false;
+    let renderedFullText = Boolean(status.__weiboGridLongTextLoaded);
     const updateState = () => {
       text.classList.toggle("weibo-grid-reader__text--expanded", expanded);
       text.classList.toggle("weibo-grid-reader__repost-text--expanded", expanded);
@@ -3069,7 +3073,10 @@
       event.stopPropagation();
       if (status.__weiboGridLongTextLoaded) {
         // Opening the detail first may have populated the shared status cache.
-        if (!expanded) populateStatusText(text, status);
+        if (!renderedFullText) {
+          populateStatusText(text, status);
+          renderedFullText = true;
+        }
         expanded = !expanded;
         updateState();
         scheduleMasonryLayout();
@@ -3086,6 +3093,7 @@
       }
 
       populateStatusText(text, status);
+      renderedFullText = true;
       expanded = true;
       updateState();
       scheduleMasonryLayout();
@@ -3097,9 +3105,12 @@
 
   function getDisplayText(status) {
     const source = String(status.text || "");
-    const text = source && (!status.text_raw || /[\r\n]/.test(source))
-      ? source.replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => plainText(entity))
-      : status.text_raw;
+    let text = status.text_raw || source;
+    if (source && (!status.text_raw || /[\r\n]/.test(source))) {
+      const template = document.createElement("template");
+      template.innerHTML = source;
+      text = template.content.textContent;
+    }
     if (!getVideoMedia(status)) {
       return text;
     }
@@ -4679,7 +4690,7 @@
       status.comments_count = getNonNegativeCount(status.comments_count) + 1;
       updateStatusMetric(status, "comments", "评论", status.comments_count);
       imagePicker.__weiboGridImagePicker.clear();
-      void loadDetailComments(status, comments, detailInteractions);
+      void loadDetailComments(status, comments, detailInteractions, false, true);
       onDone();
     });
 
@@ -5024,7 +5035,7 @@
 
     const repostButton = document.createElement("button");
     repostButton.type = "button";
-    repostButton.className = "weibo-grid-reader__detail-action weibo-grid-reader__detail-repost";
+    repostButton.className = "weibo-grid-reader__detail-action weibo-grid-reader__detail-repost-button";
     repostButton.setAttribute("aria-controls", composerId);
     repostButton.append(createDetailActionIcon("repost"));
 
@@ -5255,7 +5266,7 @@
           status.comments_count = getNonNegativeCount(status.comments_count) + 1;
           updateCommentHeading();
           updateStatusMetric(status, "comments", "评论", status.comments_count);
-          void loadDetailComments(status, comments, api);
+          void loadDetailComments(status, comments, api, false, true);
         }
         feedback.textContent = alsoComment ? "转发并评论成功" : "转发成功";
       } else {
@@ -5267,7 +5278,7 @@
           updateStatusMetric(status, "reposts", "转发", status.reposts_count);
         }
         feedback.textContent = alsoRepost ? "评论并转发成功" : "评论已发布";
-        void loadDetailComments(status, comments, api);
+        void loadDetailComments(status, comments, api, false, true);
       }
       updateActionLabels();
       updateComposer();
@@ -5505,7 +5516,7 @@
     renderDetailComments(status, comments, detailInteractions, state, false, parent);
   }
 
-  async function loadDetailComments(status, comments, detailInteractions, append = false) {
+  async function loadDetailComments(status, comments, detailInteractions, append = false, afterPost = false) {
     const statusId = getStatusId(status);
     const state = detailCommentStates.get(comments);
     if (!state || state.loading || (append && !state.hasMore)) {
@@ -5546,7 +5557,7 @@
     if (!result.ok) {
       state.error = result.reason || "请在微博原页查看";
       state.retryAppend = append;
-      if (!append) {
+      if (!append && !afterPost) {
         state.comments = [];
         state.commentIds.clear();
         state.maxId = "";
@@ -5565,9 +5576,9 @@
     state.currentUserId = String(result.payload?.currentUserId || "");
     // A successful post refreshes page one. Keep the already loaded tail and its
     // cursor so a reply deep in the list cannot collapse the scroll range.
-    const refresh = !append && state.comments.length && state.scrollContainer;
+    const refresh = afterPost && state.comments.length > 0 && Boolean(state.scrollContainer);
     const savedTop = refresh ? state.scrollContainer.scrollTop : 0;
-    const retained = refresh && state.paged ? state.comments.slice(state.firstPageLength) : [];
+    const retained = refresh ? state.comments : [];
     const retainedCursor = state.maxId;
     const previousMaxId = append ? state.maxId : "";
     if (!append) {
@@ -5590,13 +5601,9 @@
       addedCount += 1;
     }
 
-    if (!append) {
-      state.firstPageLength = state.comments.length;
-    } else {
-      state.paged = true;
-    }
     if (retained.length) {
       state.maxId = retainedCursor;
+      state.totalNumber = Number(result.payload?.totalNumber) || state.totalNumber;
       for (const comment of retained) {
         const id = getCommentId(comment);
         if (!id || state.commentIds.has(id)) continue;
@@ -5625,7 +5632,6 @@
     state.error = "";
     state.retryAppend = false;
     renderDetailComments(status, comments, detailInteractions, state, append);
-    if (refresh) state.scrollContainer.scrollTop = savedTop;
   }
 
   let cancelPendingDetailExit = null;
@@ -6745,6 +6751,7 @@
 
   function applyReadingSettings(next) {
     const root = document.documentElement;
+    const relayout = ["font", "line", "gap", "preserve", "smart"].some((key) => next[key] !== readingSettings[key]);
     readingSettings = { ...next };
     root.style.setProperty("--rebo-width", next.width + "vw");
     root.style.setProperty("--rebo-height", next.height + "vh");
@@ -6756,7 +6763,7 @@
     root.classList.toggle("rebo-flatten", !next.preserve);
     root.classList.toggle("rebo-natural-size", !next.enlarge);
     getDetailOverlay()?.querySelector(".weibo-grid-reader__detail-dialog")?.setUnifiedScroll(next.unified);
-    scheduleMasonryLayout();
+    if (relayout) scheduleMasonryLayout();
   }
 
   function createControls() {
@@ -7039,6 +7046,10 @@
 
   function observePage() {
     const observer = new MutationObserver((mutations) => {
+      // Rendering comments and cards cannot add an official page anchor.
+      mutations = mutations.filter(({ target }) => !(target instanceof Element)
+        || !target.closest("#weibo-grid-reader-detail, #weibo-grid-reader-surface, #weibo-grid-reader-root"));
+      if (!mutations.length) return;
       const readerScrollerAdded = mutations.some((mutation) => [...mutation.addedNodes].some((node) => {
         return node instanceof Element
           && (node.matches(".vue-recycle-scroller") || node.querySelector(".vue-recycle-scroller"));
